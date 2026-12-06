@@ -9,7 +9,6 @@ _SOURCE_PREFIX_MAP: dict[str, str] = {
     "ir": "company_ir",
     "rss": "rss",
     "api": "api",
-    "reddit": "reddit",
     "stocktwits": "stocktwits",
 }
 

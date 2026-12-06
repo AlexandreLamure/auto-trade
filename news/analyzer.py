@@ -224,7 +224,7 @@ def _enrichment_priority(event_signals: list[Signal], watchlist: list[str]) -> f
     watchlist_hit = bool(tickers & watchset)
     max_weight = max((s.weight for s in event_signals), default=0.5)
     low_source = any(
-        s.source.startswith(("reddit", "stocktwits"))
+        s.source.startswith("stocktwits")
         for s in event_signals
     )
     score = max_weight * 10.0

@@ -47,7 +47,6 @@ def _warn_if_no_news_keys() -> None:
         for key in (
             settings.newsapi_key,
             settings.finnhub_api_key,
-            settings.alpha_vantage_api_key,
             settings.marketaux_api_key,
         )
     )

@@ -5,8 +5,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _SOURCE_WEIGHTS_DEFAULT = (
-    '{"sec_edgar":1.0,"company_ir":1.0,"rss":0.9,"api":0.8,'
-    '"reddit":0.5,"stocktwits":0.4}'
+    '{"sec_edgar":1.0,"company_ir":1.0,"rss":0.9,"api":0.8,"stocktwits":0.4}'
 )
 
 
@@ -44,7 +43,6 @@ class Settings(BaseSettings):
     # News API keys (optional – source skipped if unset)
     newsapi_key: str = Field("", description="NewsAPI.org API key")
     finnhub_api_key: str = Field("", description="Finnhub API key")
-    alpha_vantage_api_key: str = Field("", description="Alpha Vantage API key")
     marketaux_api_key: str = Field("", description="Marketaux API key")
 
     # Signal source weights (JSON map of source type to weight)
@@ -59,22 +57,11 @@ class Settings(BaseSettings):
         "auto-trade/1.0 (contact@example.com)",
         description="User-Agent for SEC EDGAR API requests (required by SEC)",
     )
-    reddit_client_id: str = Field(
-        "", description="Reddit script-app client ID (oauth.reddit.com)"
-    )
-    reddit_client_secret: str = Field(
-        "", description="Reddit script-app client secret"
-    )
-    reddit_user_agent: str = Field(
-        "python:auto-trade:1.0 (local news agent)",
-        description="Reddit API User-Agent (required on every request)",
-    )
 
     # Optional signal sources
     enable_alpaca_news: bool = Field(
         True, description="Fetch Alpaca market news (Benzinga) with the Alpaca keys"
     )
-    enable_reddit: bool = Field(True, description="Fetch Reddit JSON feeds")
     enable_sec_edgar: bool = Field(True, description="Fetch SEC EDGAR filings")
     enable_stocktwits: bool = Field(False, description="Fetch Stocktwits (often rate-limited)")
 

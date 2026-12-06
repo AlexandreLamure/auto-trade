@@ -9,8 +9,8 @@ grouped into market events by a separate news pipeline.
 ```
 main.py  (--news-once | --trade-once | --once | --loop | --clean)
   ├── news/pipeline.py         news cycle → data/events.db
-  │    ├── collector.py        RSS, Alpaca news (Benzinga), NewsAPI, Finnhub,
-  │    │                       Alpha Vantage, Marketaux, Reddit, SEC EDGAR
+  │    ├── collector.py        RSS, Alpaca news, NewsAPI, Finnhub, Marketaux,
+  │    │                       SEC EDGAR, company IR feeds
   │    └── analyzer.py         dedupe, LLM-cluster into events, LLM-enrich
   └── agent/orchestrator.py    trading cycle
        ├── research.py         Alpaca portfolio, prices, candidates + events → brief

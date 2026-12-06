@@ -9,13 +9,11 @@ from collections.abc import Awaitable, Callable
 from config.settings import Settings
 from news.models import Signal
 from news.sources.alpaca_news import fetch_alpaca_news
-from news.sources.alpha_vantage import fetch_alpha_vantage
 from news.sources.base import normalize_url, url_hash
 from news.sources.finnhub import fetch_finnhub
 from news.sources.ir_rss import fetch_ir_rss
 from news.sources.marketaux import fetch_marketaux
 from news.sources.newsapi import fetch_newsapi
-from news.sources.reddit import fetch_reddit
 from news.sources.rss import fetch_rss
 from news.sources.sec_edgar import fetch_sec_edgar
 from news.sources.stocktwits import fetch_stocktwits
@@ -55,26 +53,9 @@ def _build_source_tasks(settings: Settings, watchlist: list[str]) -> list[Source
             valid_api_key(settings.finnhub_api_key),
         ),
         (
-            "alpha_vantage",
-            lambda: fetch_alpha_vantage(
-                settings.alpha_vantage_api_key, watchlist_tickers=watchlist
-            ),
-            valid_api_key(settings.alpha_vantage_api_key),
-        ),
-        (
             "marketaux",
             lambda: fetch_marketaux(settings.marketaux_api_key, watchlist_tickers=watchlist),
             valid_api_key(settings.marketaux_api_key),
-        ),
-        (
-            "reddit",
-            lambda: fetch_reddit(
-                watchlist_tickers=watchlist,
-                user_agent=settings.reddit_user_agent,
-                client_id=settings.reddit_client_id,
-                client_secret=settings.reddit_client_secret,
-            ),
-            settings.enable_reddit,
         ),
         (
             "sec_edgar",
