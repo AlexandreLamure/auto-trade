@@ -60,7 +60,7 @@ class Settings(BaseSettings):
 
     # Optional signal sources
     enable_alpaca_news: bool = Field(
-        True, description="Fetch Alpaca market news (Benzinga) with the Alpaca keys"
+        True, description="Fetch Alpaca news for watchlist symbols with the Alpaca keys"
     )
     enable_sec_edgar: bool = Field(True, description="Fetch SEC EDGAR filings")
     enable_stocktwits: bool = Field(False, description="Fetch Stocktwits (often rate-limited)")

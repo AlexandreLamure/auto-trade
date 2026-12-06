@@ -1,4 +1,8 @@
-"""Alpaca market news (Benzinga and partners), using the trading account's keys."""
+"""Alpaca market news for watchlist symbols, using the trading account's keys.
+
+Only watchlist news is fetched: the unfiltered feed is mostly non-US items
+(fiscal.ai) that crowd out the enrichment budget.
+"""
 
 from __future__ import annotations
 
@@ -56,10 +60,10 @@ async def fetch_alpaca_news(
     *,
     watchlist_tickers: list[str] | None = None,
 ) -> list[Signal]:
-    if not (valid_api_key(api_key) and valid_api_key(secret_key)):
+    watchlist = watchlist_tickers or []
+    if not (watchlist and valid_api_key(api_key) and valid_api_key(secret_key)):
         return []
 
-    watchlist = watchlist_tickers or []
     watchset = {s.upper() for s in watchlist}
     start = (datetime.now(timezone.utc) - timedelta(hours=LOOKBACK_HOURS)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
@@ -74,14 +78,10 @@ async def fetch_alpaca_news(
 
     items: list[dict] = []
     async with httpx.AsyncClient(timeout=15, headers=headers) as client:
-        # Watchlist news first, then the general market feed.
-        queries = [{**base, "symbols": ",".join(watchlist)}] if watchlist else []
-        queries.append(base)
-        for params in queries:
-            try:
-                items.extend(await _fetch_pages(client, params))
-            except httpx.HTTPError as exc:
-                logger.warning("Alpaca news fetch failed: %s", exc)
+        try:
+            items = await _fetch_pages(client, {**base, "symbols": ",".join(watchlist)})
+        except httpx.HTTPError as exc:
+            logger.warning("Alpaca news fetch failed: %s", exc)
 
     signals: list[Signal] = []
     seen: set[str] = set()
