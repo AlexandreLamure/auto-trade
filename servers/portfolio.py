@@ -27,6 +27,7 @@ class Position:
     cost_basis: float = 0.0
     days_held: int | None = None
     name: str = ""
+    stop_price: float = 0.0  # open protective sell stop, 0 = none
 
 
 @dataclass
@@ -181,8 +182,8 @@ def format_holdings_table(
     if not positions:
         return "_No open positions._"
     lines = [
-        "| Symbol | Name | Qty | Avg cost | Last | Unrealized | Weight | Days held |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Symbol | Name | Qty | Avg cost | Last | Unrealized | Weight | Days held | Stop |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for pos in positions:
         weight = (pos.market_value / equity * 100.0) if equity > 0 else 0.0
@@ -192,10 +193,15 @@ def format_holdings_table(
             pl_pct = pos.unrealized_plpc
         days = "—" if pos.days_held is None else str(pos.days_held)
         name = pos.name or "—"
+        stop = "none"
+        if pos.stop_price > 0:
+            stop = f"${pos.stop_price:.2f}"
+            if pos.current_price > 0:
+                stop += f" ({(pos.stop_price / pos.current_price - 1) * 100:+.1f}%)"
         lines.append(
             f"| {pos.symbol} | {name} | {pos.qty:g} | ${pos.avg_entry_price:.2f} | "
             f"${pos.current_price:.2f} | {pl_pct:+.1f}% (${pos.unrealized_pl:,.0f}) | "
-            f"{weight:.1f}% | {days} |"
+            f"{weight:.1f}% | {days} | {stop} |"
         )
     return "\n".join(lines)
 
@@ -281,20 +287,45 @@ def format_movers(movers_json: str, *, min_price: float, limit: int = 8) -> str:
 _DEAD_ORDER_STATUSES = frozenset({"canceled", "expired", "rejected", "replaced"})
 
 
-def format_recent_orders(orders_json: str, *, limit: int = 12) -> str:
-    """Markdown table of recent filled and still-open orders (newest first)."""
+def _order_items(orders_json: str) -> list[dict[str, Any]]:
     raw = parse_mcp_json(orders_json)
     payload = unwrap_alpaca_payload(raw) if raw is not None else None
     if isinstance(payload, dict):
         payload = payload.get("orders") or payload.get("result") or []
     if not isinstance(payload, list):
+        return []
+    return [item for item in payload if isinstance(item, dict)]
+
+
+def _is_open_sell_stop(item: dict[str, Any]) -> bool:
+    status = str(item.get("status", ""))
+    return (
+        str(item.get("side", "")).lower() == "sell"
+        and "stop" in str(item.get("type", ""))
+        and status not in _DEAD_ORDER_STATUSES
+        and status not in {"filled", "pending_replace"}  # pending_replace: superseded
+    )
+
+
+def open_stop_prices(orders_json: str) -> dict[str, float]:
+    """Highest open protective sell-stop price per symbol."""
+    stops: dict[str, float] = {}
+    for item in _order_items(orders_json):
+        if _is_open_sell_stop(item):
+            symbol = str(item.get("symbol", "")).upper()
+            stops[symbol] = max(stops.get(symbol, 0.0), parse_float_field(item.get("stop_price")))
+    return stops
+
+
+def format_recent_orders(orders_json: str, *, limit: int = 12) -> str:
+    """Markdown table of recent filled and still-open orders (newest first)."""
+    items = _order_items(orders_json)
+    if not items:
         return ""
     rows: list[str] = []
-    for item in payload:
+    for item in items:
         if len(rows) >= limit:
             break
-        if not isinstance(item, dict):
-            continue
         if str(item.get("status", "")) in _DEAD_ORDER_STATUSES:
             continue
         when = str(item.get("filled_at") or item.get("submitted_at") or "")[:10]
@@ -304,9 +335,11 @@ def format_recent_orders(orders_json: str, *, limit: int = 12) -> str:
         stop = parse_float_field(item.get("stop_price"))
         if stop > 0:
             kind = f"{kind} @ ${stop:.2f}"
+        # An open stop is protection waiting to trigger, not a sale.
+        status = "open stop, not triggered" if _is_open_sell_stop(item) else item.get("status", "")
         rows.append(
             f"| {when} | {item.get('symbol', '')} | {item.get('side', '')} | {qty:g} | "
-            f"{kind} | {item.get('status', '')} | {f'${fill:.2f}' if fill else '—'} |"
+            f"{kind} | {status} | {f'${fill:.2f}' if fill else '—'} |"
         )
     if not rows:
         return "_No recent orders._"

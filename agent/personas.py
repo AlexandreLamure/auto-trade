@@ -55,7 +55,7 @@ CHAIR_JSON_SCHEMA = """\
     {"symbol": "TSLA", "side": "sell", "qty": 15, "stop_price": null, "rationale": "exit condition met"}
   ],
   "plan_updates": [
-    {"symbol": "MSFT", "thesis": "revised thesis", "exit_plan": "revised exit plan"}
+    {"symbol": "MSFT", "thesis": "revised thesis", "exit_plan": "revised exit plan", "stop_price": 405.0}
   ],
   "consensus_summary": "3-5 sentences on the final portfolio action",
   "dissent": "optional minority view or null"
@@ -64,7 +64,8 @@ CHAIR_JSON_SCHEMA = """\
 qty is shares = min(cash, max per name) / last price. Do not invent share counts.
 For a buy, rationale is the thesis and exit_plan says when to sell; both are stored and shown
 back next cycles. plan_updates (optional, usually empty) revises the plan of a holding you keep,
-or writes one for a holding with no recorded plan."""
+or writes one for a holding with no recorded plan. Omitted fields stay unchanged; stop_price
+moves the holding's protective stop (e.g. raise it to lock in a gain), null keeps it."""
 
 
 def _base_objective(horizon_days: int, max_position_pct: float, max_orders: int) -> str:
@@ -83,6 +84,7 @@ Only US equities. You may propose up to {max_orders} orders.
   sell when the exit condition is met or the thesis is broken, hold while it is intact.
 - stop_price (buys only): a protective stop below entry that you choose from the thesis and
   volatility (ATR, realized vol), or null for no stop. Stopped-out positions are sold automatically.
+  The Holdings Stop column shows each holding's current stop; the chair can move it.
 - Use the Identity section for held names (ticker is the listed equity, not a similarly named crypto token).
 
 ## Output format

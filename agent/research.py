@@ -26,6 +26,7 @@ from servers.portfolio import (
     format_movers,
     format_recent_orders,
     load_positions_and_movers,
+    open_stop_prices,
     parse_float_field,
     parse_mcp_json,
     parse_positions,
@@ -427,8 +428,10 @@ async def run_deep_research(
 
     holdings = parse_positions(snapshot.positions_json)
     days_held = estimate_days_held(orders)
+    stops = open_stop_prices(orders)
     for pos in holdings:
         pos.days_held = days_held.get(pos.symbol)
+        pos.stop_price = stops.get(pos.symbol, 0.0)
 
     sections["movers"] = snapshot.movers_json
     sections["movers_summary"] = format_movers(

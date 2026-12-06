@@ -134,6 +134,9 @@ class AgentOrchestrator:
             fills = await self._execute_portfolio(manager, approved, log, brief)
         else:
             log.line("HOLD – no orders executed")
+        await _move_stops(
+            manager, portfolio_decision, {o.symbol for o in gated_orders}, brief, log
+        )
 
         try:
             record_cycle(
@@ -444,7 +447,7 @@ async def _restore_stop(
     stop_price: float,
     log: CycleLog,
 ) -> None:
-    """Re-place a gtc stop for shares left after a partial sell (whole shares only)."""
+    """Place a gtc sell stop on *remaining* shares (whole shares only)."""
     whole = int(remaining)
     if whole < 1:
         return
@@ -459,9 +462,60 @@ async def _restore_stop(
     result = await manager.call_tool("place_stock_order", payload)
     text = manager.result_to_text(result)
     status = "failed" if result.isError else parse_order_status(text)
-    log.line(f"  Re-placed stop {symbol} x{whole} @ ${stop_price:.2f} → {status}")
+    log.line(f"  Placed gtc stop {symbol} x{whole} @ ${stop_price:.2f} → {status}")
     if status in {"failed", "rejected"}:
         logger.warning("Stop restore failed for %s: %s", symbol, text)
+
+
+async def _move_stops(
+    manager: MCPManager,
+    decision: PortfolioDecision,
+    traded: set[str],
+    brief: ResearchBrief,
+    log: CycleLog,
+) -> None:
+    """Apply plan_updates stop prices to held names not traded this cycle.
+
+    An existing stop is replaced in place (never leaving the position unprotected);
+    a holding without one gets a new gtc stop on its whole shares.
+    """
+    held = {pos.symbol: pos for pos in brief.holdings}
+    for update in decision.plan_updates:
+        pos = held.get(update.symbol)
+        if update.stop_price is None or pos is None or update.symbol in traded:
+            continue
+        symbol, stop = update.symbol, round(update.stop_price, 2)
+        last = brief.latest_prices.get(symbol, 0.0)
+        if not 0 < stop < last:
+            log.line(f"Stop {symbol} → ${stop:.2f} ignored: not below last ${last:.2f}")
+            continue
+        if stop == round(pos.stop_price, 2):
+            continue
+        try:
+            open_stops = [
+                o for o in await _list_open_orders(manager, symbol)
+                if str(o.get("side", "")).lower() == "sell"
+                and "stop" in str(o.get("type", ""))
+                and o.get("status") != "pending_replace"  # its replacement is listed too
+            ]
+            if not open_stops:
+                await _restore_stop(manager, symbol, remaining=pos.qty, stop_price=stop, log=log)
+                continue
+            for order in open_stops:
+                result = await manager.call_tool(
+                    "replace_order_by_id",
+                    {"order_id": str(order["id"]), "stop_price": f"{stop:.2f}"},
+                )
+                text = manager.result_to_text(result)
+                status = "failed" if result.isError else parse_order_status(text)
+                log.line(
+                    f"Stop {symbol}: ${stop_price_of(order):.2f} → ${stop:.2f} → {status}"
+                )
+                if status in {"failed", "rejected"}:
+                    logger.warning("Stop replace failed for %s: %s", symbol, text)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Stop move failed for %s: %s", symbol, exc)
+            log.line(f"Stop {symbol} → ${stop:.2f} → error")
 
 
 def _save_position_plans(
@@ -485,7 +539,11 @@ def _save_position_plans(
             )
     held = set(brief.held_symbols)
     for update in decision.plan_updates:
-        if update.symbol in held and update.symbol not in placed:
+        if (
+            update.symbol in held
+            and update.symbol not in placed
+            and (update.thesis or update.exit_plan)
+        ):
             save_position_plan(
                 db_path, update.symbol, thesis=update.thesis, exit_plan=update.exit_plan
             )
@@ -556,7 +614,11 @@ def _log_decision(decision: PortfolioDecision, log: CycleLog) -> None:
     else:
         log.line("Decision: HOLD")
     for update in decision.plan_updates:
-        log.line(f"Plan update {update.symbol}: {update.thesis} | Exit: {update.exit_plan}")
+        stop = f" | Stop → ${update.stop_price:.2f}" if update.stop_price else ""
+        log.line(
+            f"Plan update {update.symbol}: {update.thesis or '(kept)'} | "
+            f"Exit: {update.exit_plan or '(kept)'}{stop}"
+        )
     if decision.consensus_summary:
         log.line(f"Consensus: {decision.consensus_summary}")
     if decision.dissent:

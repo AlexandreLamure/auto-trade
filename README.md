@@ -66,7 +66,8 @@ Run a news cycle before the first trade cycle. Human-readable cycle logs go to
 - **Paper trading by default.** Live trading (`ALPACA_PAPER_TRADE=false`) is at your own risk.
 - Orders are day limit orders from the latest IEX quote (market if no quote); fractional
   qty is kept on fractionable names. Buys are capped by `MAX_POSITION_PCT` of equity.
-- The committee picks each buy's stop price (or none). A stopped buy is an OTO `gtc`
-  order floored to whole shares (Alpaca rejects fractional OTO). Open orders on a symbol
+- The committee picks each buy's stop price (or none) and can later move a holding's stop
+  (replaced in place). A stopped buy is an OTO `gtc` order floored to whole shares
+  (Alpaca rejects fractional OTO). Open orders on a symbol
   are cancelled before trading it; a partial sell re-places the stop on the remainder.
 - The horizon is fixed at 30 days (`HORIZON_DAYS` in `agent/personas.py`).

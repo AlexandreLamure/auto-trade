@@ -41,6 +41,7 @@ class PlanUpdate:
     symbol: str
     thesis: str
     exit_plan: str
+    stop_price: float | None = None  # new protective stop; None = keep the current one
 
 
 @dataclass
@@ -222,17 +223,14 @@ def _parse_order_list(raw_orders: Any) -> list[TradeOrder]:
         if not symbol or qty <= 0:
             continue
         rationale = str(item.get("rationale", item.get("reasoning", ""))).strip()
-        try:
-            stop = float(item.get("stop_price") or 0)
-        except (TypeError, ValueError):
-            stop = 0.0
+        stop = _positive_float(item.get("stop_price"))
         orders.append(
             TradeOrder(
                 symbol=symbol,
                 side=side_raw,
                 quantity=qty,
                 rationale=rationale,
-                stop_price=stop if stop > 0 and side_raw == "buy" else None,
+                stop_price=stop if side_raw == "buy" else None,
                 exit_plan=_text(item.get("exit_plan")) if side_raw == "buy" else "",
             )
         )
@@ -241,6 +239,14 @@ def _parse_order_list(raw_orders: Any) -> list[TradeOrder]:
 
 def _text(value: Any) -> str:
     return str(value).strip() if value else ""
+
+
+def _positive_float(value: Any) -> float | None:
+    try:
+        number = float(value or 0)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
 
 
 def _parse_plan_updates(raw: Any) -> list[PlanUpdate]:
@@ -253,8 +259,11 @@ def _parse_plan_updates(raw: Any) -> list[PlanUpdate]:
         symbol = str(item.get("symbol", "")).upper().strip()
         thesis = _text(item.get("thesis"))
         exit_plan = _text(item.get("exit_plan"))
-        if symbol and (thesis or exit_plan):
-            updates.append(PlanUpdate(symbol=symbol, thesis=thesis, exit_plan=exit_plan))
+        stop = _positive_float(item.get("stop_price"))
+        if symbol and (thesis or exit_plan or stop):
+            updates.append(
+                PlanUpdate(symbol=symbol, thesis=thesis, exit_plan=exit_plan, stop_price=stop)
+            )
     return updates
 
 
