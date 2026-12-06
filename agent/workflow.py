@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
-from datetime import time
 from typing import Any
 
 from servers.portfolio import (
@@ -16,7 +15,6 @@ from servers.portfolio import (
     unwrap_alpaca_payload,
 )
 from util.symbols import is_tradeable_equity_symbol, sanitize_symbol_list
-from util.session import now_et
 from util.text import truncate_text
 
 
@@ -328,30 +326,10 @@ def merge_bars_json(parts: list[str]) -> str:
     return json.dumps({"bars": merged})
 
 
-# Bars are fetched up to now-16min (free SIP delay), so today's bar is whole after this.
-_DAY_BAR_COMPLETE = time(16, 20)
-
-
-def completed_bars(bars: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop today's daily bar while the session trades: its volume and range are partial."""
-    now = now_et()
-    if (
-        len(bars) > 2
-        and str(bars[-1].get("t", ""))[:10] == now.date().isoformat()
-        and now.time() < _DAY_BAR_COMPLETE
-    ):
-        return bars[:-1]
-    return bars
-
-
 def compute_price_stats(
     bars_json: str, symbols: list[str] | None = None
 ) -> dict[str, PriceStats]:
-    """Per-symbol returns, ATR, realized vol, and average volume from daily bars.
-
-    Price, returns, and moving averages include today's bar (latest price); volume,
-    ATR, and realized vol use completed sessions only.
-    """
+    """Per-symbol returns, ATR, realized vol, and average volume from daily bars."""
     bars_by_symbol = parse_bars_by_symbol(bars_json)
     if symbols is not None:
         allow = {s.upper() for s in symbols}
@@ -369,24 +347,23 @@ def compute_price_stats(
         price = closes[-1]
         if price <= 0:
             continue
-        done = len(completed_bars(bars))
         ret_1d = ((closes[-1] / closes[-2]) - 1.0) * 100.0 if len(closes) >= 2 and closes[-2] else 0.0
         ret_5d = ((closes[-1] / closes[-6]) - 1.0) * 100.0 if len(closes) >= 6 and closes[-6] else 0.0
         ret_20d = ((closes[-1] / closes[-21]) - 1.0) * 100.0 if len(closes) >= 21 and closes[-21] else 0.0
         high_52w = max(closes[-252:])
         dist_high = ((price / high_52w) - 1.0) * 100.0 if high_52w > 0 else 0.0
-        recent_vols = volumes[:done][-20:]
+        recent_vols = volumes[-20:] or volumes
         vol_avg = sum(recent_vols) / len(recent_vols) if recent_vols else 0.0
-        vol_ratio = volumes[done - 1] / vol_avg if vol_avg > 0 else 1.0
+        vol_ratio = volumes[-1] / vol_avg if vol_avg > 0 else 1.0
         true_ranges: list[float] = []
-        for i in range(1, done):
+        for i in range(1, len(bars)):
             prev_close = closes[i - 1]
             tr = max(highs[i] - lows[i], abs(highs[i] - prev_close), abs(lows[i] - prev_close))
             true_ranges.append(tr)
         atr_window = true_ranges[-14:] or true_ranges
         atr = sum(atr_window) / len(atr_window) if atr_window else 0.0
         rets: list[float] = []
-        for i in range(1, done):
+        for i in range(1, len(closes)):
             if closes[i - 1] > 0:
                 rets.append(closes[i] / closes[i - 1] - 1.0)
         sample = rets[-20:] or rets
@@ -398,7 +375,7 @@ def compute_price_stats(
             realized_vol = 0.0
         dollar_adv = 0.0
         if recent_vols:
-            recent_closes = closes[:done][-len(recent_vols) :]
+            recent_closes = closes[-len(recent_vols) :]
             dollar_adv = sum(c * v for c, v in zip(recent_closes, recent_vols)) / len(recent_vols)
         stats[symbol] = PriceStats(
             symbol=symbol,
@@ -456,9 +433,8 @@ def compute_price_analytics(
             f"{row.realized_vol * 100:.0f}% | ${row.dollar_adv/1e6:,.0f}M | {earn} |"
         )
     lines.append(
-        "\nPrice and returns are live (~15 min delayed). Volume ÷ 20d avg: last completed "
-        "session's share volume vs its 20-session average (1.00x = normal). ATR and realized "
-        "vol (annualized std-dev of daily returns, not volume) also use completed sessions."
+        "\nVolume ÷ 20d avg: last session's share volume vs its 20-session average "
+        "(1.00x = normal). Realized vol: annualized std-dev of daily returns, not volume."
     )
     return "\n".join(lines)
 
@@ -522,11 +498,11 @@ def filter_liquid_candidates(
         if not bars:
             continue
         closes = [parse_float_field(b.get("c") or b.get("close")) for b in bars]
-        volumes = [parse_float_field(b.get("v") or b.get("volume")) for b in completed_bars(bars)]
+        volumes = [parse_float_field(b.get("v") or b.get("volume")) for b in bars]
         price = closes[-1] if closes else 0.0
         if price < min_price:
             continue
-        recent = volumes[-20:]
+        recent = volumes[-20:] or volumes
         adv = sum(recent) / len(recent) if recent else 0.0
         if adv < min_adv_shares:
             continue
