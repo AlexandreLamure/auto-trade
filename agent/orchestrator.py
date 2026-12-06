@@ -35,7 +35,7 @@ from agent.research import (
     refresh_journal_marks,
     run_deep_research,
 )
-from agent.risk import LIMIT_BAND, build_validation_context, validate_orders
+from agent.risk import build_validation_context, validate_orders
 from store import MarketEvent
 from store.journal import record_cycle, save_position_plan
 from util.cycle_log import CycleLog, get_trading_log
@@ -209,8 +209,15 @@ class AgentOrchestrator:
                     f"  Quote {order.symbol}: bid={bid or '—'} ask={ask or '—'} last={last or '—'}"
                 )
 
-                limit_px = _limit_price(order.side, bid, ask, last)
-                use_limit = limit_px > 0
+                use_limit = bid > 0 and ask > 0
+                limit_px = 0.0
+                if use_limit:
+                    if order.side == "buy":
+                        limit_px = round(ask * 1.001, 2)
+                    else:
+                        limit_px = round(bid * 0.999, 2)
+                    if limit_px <= 0:
+                        use_limit = False
 
                 fractionable = False
                 try:
@@ -226,7 +233,7 @@ class AgentOrchestrator:
                 # The committee chooses the stop (or none); only check it is
                 # below the entry reference, as Alpaca requires.
                 stop_px = round(order.stop_price or 0.0, 2)
-                ref = limit_px if use_limit else last
+                ref = ask if ask > 0 else last
                 if stop_px > 0 and not (ref > 0 and stop_px < ref):
                     log.line(
                         f"  Stop ${stop_px:.2f} on {order.symbol} ignored: "
@@ -332,7 +339,7 @@ class AgentOrchestrator:
                             f"NBBO {bid:.2f}/{ask:.2f} ({slip:+.2f}%)"
                         )
                 else:
-                    log.line("  Market order (no quote and no last price)")
+                    log.line("  Market order (no usable NBBO; last-close limit skipped)")
                 if failed:
                     logger.warning(
                         "Order not filled for %s %s: %s",
@@ -368,21 +375,6 @@ class AgentOrchestrator:
                     )
                 )
         return fills
-
-
-def _limit_price(side: str, bid: float, ask: float, last: float) -> float:
-    """Marketable limit from the IEX quote, kept within LIMIT_BAND of the last trade.
-
-    Falls back to the band edge without a quote; 0 (market order) without either.
-    """
-    if side == "buy":
-        quote = ask * 1.001 if ask > 0 else 0.0
-        band = last * (1 + LIMIT_BAND) if last > 0 else 0.0
-        prices = [p for p in (quote, band) if p > 0]
-        return round(min(prices), 2) if prices else 0.0
-    quote = bid * 0.999 if bid > 0 else 0.0
-    band = last * (1 - LIMIT_BAND) if last > 0 else 0.0
-    return round(max(quote, band), 2)
 
 
 async def _market_open(manager: MCPManager) -> bool:

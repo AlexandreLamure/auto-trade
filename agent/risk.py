@@ -14,10 +14,6 @@ from servers.portfolio import parse_positions
 
 logger = logging.getLogger(__name__)
 
-# Limit orders stay within this fraction of the last trade: IEX quotes on small
-# caps can sit far from the market (KYMR ask $201 with last $165).
-LIMIT_BAND = 0.015
-
 
 @dataclass
 class ValidationContext:
@@ -143,21 +139,18 @@ def validate_orders(
             rejections.append(f"BUY {order.symbol}: insufficient cash")
             continue
 
-        last = ctx.latest_prices.get(order.symbol)
+        price = ctx.latest_prices.get(order.symbol)
         qty = order.quantity
-        if not last or last <= 0:
+        if not price or price <= 0:
             rejections.append(
                 f"BUY {order.symbol}: no price data; cannot size order safely"
             )
             continue
-        # Alpaca reserves cash at the limit price: check cash at the highest limit
-        # execution may send. The per-name cap uses the last price.
-        price = last * (1 + LIMIT_BAND)
 
         existing_mv = ctx.held_market_value.get(order.symbol, 0.0)
         existing_mv -= sold_notional.get(order.symbol, 0.0)
         room = max(0.0, max_name_notional - max(0.0, existing_mv))
-        max_shares = math.floor(room / last * 10000) / 10000 if room > 0 else 0.0
+        max_shares = math.floor(room / price * 10000) / 10000 if room > 0 else 0.0
         max_affordable = math.floor(cash_remaining / price * 10000) / 10000
         cap_shares = min(max_shares, max_affordable)
         if cap_shares <= 0:
