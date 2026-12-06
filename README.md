@@ -64,8 +64,8 @@ Run a news cycle before the first trade cycle. Human-readable cycle logs go to
 ## Execution notes
 
 - **Paper trading by default.** Live trading (`ALPACA_PAPER_TRADE=false`) is at your own risk.
-- Orders are day limit orders from the latest IEX quote (market if no quote); fractional
-  qty is kept on fractionable names. Buys are capped by `MAX_POSITION_PCT` of equity.
+- Orders are day limits at the IEX quote, kept within 1.5% of the last trade (IEX quotes on
+  small caps can be far off); fractional qty is kept on fractionable names. Buys are capped by `MAX_POSITION_PCT` of equity.
 - The committee picks each buy's stop price (or none) and can later move a holding's stop
   (replaced in place). A stopped buy is an OTO `gtc` order floored to whole shares
   (Alpaca rejects fractional OTO). Open orders on a symbol
