@@ -15,7 +15,7 @@ def now_et() -> datetime:
 
 
 def is_market_open() -> bool:
-    """True Mon–Fri during the US cash session (09:30–16:00 ET)."""
+    """True Mon–Fri 09:30–16:00 ET (no holidays: fallback when Alpaca's clock is unavailable)."""
     now = now_et()
     if now.weekday() >= 5:
         return False

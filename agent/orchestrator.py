@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 from config.settings import Settings
 from servers.manager import MCPManager
+from servers.portfolio import parse_mcp_json, unwrap_alpaca_payload
 from agent.decision import PortfolioDecision, TradeOrder, order_to_dict, proposal_to_dict
 from agent.workflow import (
     ExecutionRecord,
@@ -67,10 +68,10 @@ class AgentOrchestrator:
         )
 
         try:
-            if not is_market_open():
-                log.line(market_closed_message())
-                return
             async with MCPManager(self._settings) as manager:
+                if not await _market_open(manager):
+                    log.line(market_closed_message())
+                    return
                 await self._run_committee_cycle(manager, log, cycle_id)
 
         except Exception as exc:  # noqa: BLE001
@@ -371,6 +372,19 @@ class AgentOrchestrator:
                     )
                 )
         return fills
+
+
+async def _market_open(manager: MCPManager) -> bool:
+    """Ask Alpaca's clock (knows holidays and early closes); weekday hours as fallback."""
+    try:
+        text = manager.result_to_text(await manager.call_tool("get_clock", {}))
+        payload = unwrap_alpaca_payload(parse_mcp_json(text))
+        if isinstance(payload, dict) and isinstance(payload.get("is_open"), bool):
+            return payload["is_open"]
+        logger.warning("Unexpected get_clock reply: %s", text[:200])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("get_clock failed: %s", exc)
+    return is_market_open()
 
 
 _CANCEL_POLL_SECONDS = 0.5
