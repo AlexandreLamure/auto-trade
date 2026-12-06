@@ -5,7 +5,7 @@ By default the process does nothing. Pick exactly one mode:
     python main.py --news-once     # one news cycle, then exit
     python main.py --trade-once    # one trade cycle, then exit
     python main.py --once          # news then trade (sequential), then exit
-    python main.py --loop          # news then trade every day at 12:00 America/New_York
+    python main.py --loop          # news then trade every day at 14:30 America/New_York
     python main.py --clean         # delete event store and log files, then exit
 """
 
@@ -26,8 +26,8 @@ from util.cycle_log import CycleLog, init_news_log, init_trading_log
 from util.session import MARKET_TZ, now_et
 
 LOGS_DIR = Path(__file__).resolve().parent / "logs"
-LOOP_HOUR = 12
-LOOP_MINUTE = 0
+LOOP_HOUR = 14
+LOOP_MINUTE = 30
 
 
 def _configure_logging() -> None:
@@ -123,7 +123,7 @@ def main() -> None:
     mode.add_argument(
         "--loop",
         action="store_true",
-        help="Run news then trade every day at 12:00 America/New_York",
+        help="Run news then trade every day at 14:30 America/New_York",
     )
     mode.add_argument(
         "--clean",

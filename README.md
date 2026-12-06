@@ -54,7 +54,7 @@ Paper keys start with `PK`, live keys with `AK`; the prefix is checked against
 python main.py --news-once     # one news cycle
 python main.py --trade-once    # one trade cycle
 python main.py --once          # news, then trade
-python main.py --loop          # news then trade, every day at 12:00 America/New_York
+python main.py --loop          # news then trade, every day at 14:30 America/New_York
 python main.py --clean         # delete data/events.db and logs/*.log
 ```
 
