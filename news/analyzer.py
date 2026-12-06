@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from config.settings import Settings
 from news.models import Signal
 from news.sources.base import extract_tickers, url_hash
+from news.ticker_check import check_event_tickers
 from store import (
     MarketEvent,
     StoredArticle,
@@ -365,6 +366,7 @@ async def _persist_enrichment(
     event_signals: list[Signal],
     log: CycleLog,
     stats: dict[str, int],
+    assets: dict[str, str] | None,
 ) -> None:
     enriched, parsed_ok = await _enrich_event(llm, event_signals)
     _log_event_enrichment(
@@ -374,6 +376,13 @@ async def _persist_enrichment(
         enriched,
         parsed_ok=parsed_ok,
     )
+    if assets is not None and enriched.tickers:
+        text = " ".join([enriched.summary] + [f"{s.title} {s.snippet}" for s in event_signals])
+        enriched.tickers, dropped = check_event_tickers(
+            enriched.tickers, enriched.companies, text, assets
+        )
+        if dropped:
+            log.line(f"  Dropped tickers (not listed or not named in the text): {', '.join(dropped)}")
     update_event(
         db_path,
         event_id,
@@ -396,8 +405,12 @@ async def process_signals(
     llm: OllamaClient,
     watchlist: list[str],
     log: CycleLog,
+    assets: dict[str, str] | None = None,
 ) -> dict[str, int]:
-    """Ingest new signals: dedupe, LLM-cluster, enrich, persist."""
+    """Ingest new signals: dedupe, LLM-cluster, enrich, persist.
+
+    *assets* ({symbol: name} of listed US equities) filters enriched tickers; None skips the check.
+    """
     db_path = settings.event_store_path
     stats = {"fetched": len(signals), "new": 0, "skipped": 0, "updated_events": 0}
     events_to_enrich: dict[str, list[Signal]] = {}
@@ -477,7 +490,7 @@ async def process_signals(
                 "remaining events skipped"
             )
             break
-        await _persist_enrichment(llm, db_path, event_id, event_signals, log, stats)
+        await _persist_enrichment(llm, db_path, event_id, event_signals, log, stats, assets)
         enriched_count += 1
 
     backfill_ids = [
@@ -491,7 +504,7 @@ async def process_signals(
         if not stored:
             continue
         await _persist_enrichment(
-            llm, db_path, event_id, _signals_from_articles(stored), log, stats
+            llm, db_path, event_id, _signals_from_articles(stored), log, stats, assets
         )
         enriched_count += 1
 

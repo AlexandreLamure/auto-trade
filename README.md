@@ -21,7 +21,8 @@ main.py  (--news-once | --trade-once | --once | --loop | --clean)
 
 **News cycle**: builds a watchlist (holdings, market movers, tickers from recent
 events), fetches news, groups articles into events, and has the LLM summarize
-each event with sentiment, importance, and tickers.
+each event with sentiment, importance, and tickers. A ticker is kept only if it is
+listed on a US exchange and the articles name its company (or cite its symbol).
 
 **Trading cycle** (skipped when Alpaca's clock says the market is closed): builds a ~5k-token
 brief (portfolio, price table, movers, recent orders, events, past decisions and
