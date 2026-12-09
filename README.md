@@ -31,6 +31,10 @@ propose orders, debate if they disagree, and a chair decides the orders, stops,
 and plans. Only holdings and filtered candidates can be traded. Every cycle is
 journaled in `data/events.db`, with 1d/5d/30d outcome marks from daily closes.
 
+Every cycle's raw inputs (news per source, Alpaca MCP calls, LLM prompts and
+replies) are appended to `data/datasets/<ET date>/*.jsonl.gz` for later replay
+(`DATASET_DIR`, empty disables).
+
 ## Setup
 
 Requires Python 3.11+, [Ollama](https://ollama.com/download), and an

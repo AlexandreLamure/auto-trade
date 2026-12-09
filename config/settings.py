@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # Event store (shared by news service and trading agent)
     event_store_path: str = Field("data/events.db", description="SQLite event store path")
 
+    # Dataset recording (raw news, Alpaca and LLM calls; empty disables)
+    dataset_dir: str = Field("data/datasets", description="Cycle input recording directory")
+
     # News API keys (optional – source skipped if unset)
     newsapi_key: str = Field("", description="NewsAPI.org API key")
     finnhub_api_key: str = Field("", description="Finnhub API key")

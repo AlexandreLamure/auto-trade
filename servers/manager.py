@@ -11,6 +11,7 @@ Usage (async context manager):
 """
 
 import logging
+import time
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -20,6 +21,7 @@ from mcp import types as mcp_types
 
 from config.settings import Settings
 from servers.alpaca import get_alpaca_server_params
+from util import recorder
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +81,21 @@ class MCPManager:
         session = self._tool_sessions.get(name)
         if session is None:
             raise ValueError(f"Unknown tool: '{name}'")
-        result = await session.call_tool(name, arguments or {})
+        started = time.monotonic()
+        try:
+            result = await session.call_tool(name, arguments or {})
+        except Exception as exc:
+            recorder.record("mcp", {"tool": name, "args": arguments or {}, "exception": repr(exc)})
+            raise
+        recorder.record(
+            "mcp",
+            {
+                "tool": name,
+                "args": arguments or {},
+                "result": self.result_to_text(result),
+                "ms": round((time.monotonic() - started) * 1000),
+            },
+        )
         return result
 
     def result_to_text(self, result: mcp_types.CallToolResult) -> str:

@@ -39,6 +39,7 @@ from agent.risk import build_validation_context, validate_orders
 from store import MarketEvent
 from store.journal import record_cycle, save_position_plan
 from util.cycle_log import CycleLog, get_trading_log
+from util import recorder
 from util.llm_client import OllamaClient
 from util.session import is_market_open, market_closed_message
 
@@ -61,6 +62,7 @@ class AgentOrchestrator:
         """Execute one full analysis-and-trade cycle."""
         started_at = datetime.now(timezone.utc)
         cycle_id = started_at.strftime("%Y%m%dT%H%M%S") + f"-{uuid.uuid4().hex[:8]}"
+        recorder.set_cycle("trade", cycle_id)
         log = get_trading_log()
         log.start_cycle(
             f"CYCLE {cycle_id} | {started_at.strftime('%Y-%m-%dT%H:%M:%SZ')} | "

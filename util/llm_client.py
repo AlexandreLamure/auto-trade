@@ -9,10 +9,13 @@ forward num_ctx, so the runner loads at the VRAM default (4096). Native
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
+
+from util import recorder
 
 
 @dataclass
@@ -69,7 +72,9 @@ class OllamaClient:
             },
         }
         async with self._slot:
+            started = time.monotonic()
             response = await self._http.post("/api/chat", json=payload)
+            elapsed_ms = round((time.monotonic() - started) * 1000)
         response.raise_for_status()
         data = response.json()
         if not isinstance(data, dict):
@@ -84,6 +89,17 @@ class OllamaClient:
             return LLMResponse(content=None)
 
         thinking = msg.get("thinking")
+        recorder.record(
+            "llm",
+            {
+                "request": payload,
+                "content": msg.get("content"),
+                "thinking": thinking,
+                "ms": elapsed_ms,
+                "eval_count": data.get("eval_count"),
+                "prompt_eval_count": data.get("prompt_eval_count"),
+            },
+        )
         return LLMResponse(
             content=msg.get("content"),
             thinking=str(thinking) if thinking else None,

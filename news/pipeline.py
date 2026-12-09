@@ -13,6 +13,7 @@ from news.collector import collect_signals
 from news.ticker_check import load_listed_assets
 from news.watchlist import resolve_watchlist
 from store import count_events, init_db, prune_old_events
+from util import recorder
 from util.cycle_log import get_news_log
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ async def run_cycle(settings: Settings) -> dict[str, int]:
     started = time.monotonic()
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     log.start_cycle(f"NEWS CYCLE {started_at}")
+    recorder.set_cycle("news", started_at)
 
     init_db(settings.event_store_path)
     pruned = prune_old_events(settings.event_store_path, ttl_days=settings.event_ttl_days)
@@ -62,6 +64,8 @@ async def run_cycle(settings: Settings) -> dict[str, int]:
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Alpaca asset list unavailable, event tickers unchecked: %s", exc)
+    if assets is not None:
+        recorder.record("assets", {"assets": assets})
 
     stats = await process_signals(settings, signals, llm, watchlist, log, assets)
     stats["total_events"] = count_events(settings.event_store_path)

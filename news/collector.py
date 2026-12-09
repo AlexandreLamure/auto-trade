@@ -19,6 +19,7 @@ from news.sources.sec_edgar import fetch_sec_edgar
 from news.sources.stocktwits import fetch_stocktwits
 from news.sources.http_helpers import valid_api_key
 from news.weights import resolve_weight
+from util import recorder
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,26 @@ async def collect_signals(
         if isinstance(result, Exception):
             logger.warning("Source %s fetch failed: %s", name, result)
             source_stats[name] = "FAILED (see stderr)"
+            recorder.record("signals", {"source": name, "error": repr(result), "signals": []})
             continue
+        recorder.record(
+            "signals",
+            {
+                "source": name,
+                "watchlist": watchlist,
+                "signals": [
+                    {
+                        "url": s.url,
+                        "title": s.title,
+                        "source": s.source,
+                        "published_at": s.published_at,
+                        "snippet": s.snippet,
+                        "tickers_hint": s.tickers_hint,
+                    }
+                    for s in result
+                ],
+            },
+        )
         source_stats[name] = f"{len(result)} signals"
         for signal in result:
             normalized = normalize_url(signal.url)

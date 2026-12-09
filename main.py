@@ -22,6 +22,7 @@ from agent.orchestrator import AgentOrchestrator
 from config.settings import settings
 from news.pipeline import run_cycle as run_news_cycle
 from news.sources.http_helpers import valid_api_key
+from util import recorder
 from util.cycle_log import CycleLog, init_news_log, init_trading_log
 from util.session import MARKET_TZ, now_et
 
@@ -141,6 +142,7 @@ def main() -> None:
         return
 
     _configure_logging()
+    recorder.configure(settings.dataset_dir)
 
     run_news = args.news_once or args.once or args.loop
     run_trade = args.trade_once or args.once or args.loop
